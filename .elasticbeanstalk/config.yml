@@ -1,0 +1,17 @@
+# EB CLI project settings (committed so CI and every machine deploy the same way).
+# No secrets here: credentials come from the environment / ~/.aws/credentials.
+branch-defaults:
+  main:
+    environment: stayeasy-prod
+global:
+  application_name: stayeasy
+  default_platform: Docker running on 64bit Amazon Linux 2023
+  default_region: us-east-1
+  default_ec2_keyname: vockey
+  include_git_submodules: true
+  instance_profile: null
+  platform_name: null
+  platform_version: null
+  profile: null
+  sc: git
+  workspace_type: Application

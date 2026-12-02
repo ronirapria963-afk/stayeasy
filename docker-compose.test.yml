@@ -1,0 +1,58 @@
+# Integration-test stack, used ONLY by the CI `integration-tests` job.
+#
+# WHAT: the same three images as production, plus moto server standing in for
+#       DynamoDB, so the full request path (nginx -> APIs -> "DynamoDB") is
+#       exercised without touching AWS.
+# WHY a separate file: production must never contain the fake database or
+#       dummy credentials.
+#
+# Usage: docker compose -f docker-compose.test.yml up -d --build --wait
+#        pytest tests/integration
+#        docker compose -f docker-compose.test.yml down -v
+
+# Shared settings for both APIs (YAML anchor, merged below with <<).
+x-api-env: &api-env
+  AWS_REGION: us-east-1
+  AWS_DEFAULT_REGION: us-east-1
+  # boto3 sends every DynamoDB call to moto when this is set.
+  AWS_ENDPOINT_URL_DYNAMODB: http://moto:5000
+  # Dummy credentials: moto accepts anything, and real keys must never be here.
+  AWS_ACCESS_KEY_ID: testing
+  AWS_SECRET_ACCESS_KEY: testing
+  ROOMS_TABLE: stayeasy-rooms
+  BOOKINGS_TABLE: stayeasy-bookings
+
+services:
+  moto:
+    image: motoserver/moto:5.2.6     # pinned to the same moto version as the unit tests
+    ports:
+      - "5050:5000"                  # the test runner creates the tables through this port
+
+  rooms-service:
+    build: ./rooms-service
+    environment:
+      <<: *api-env
+    depends_on:
+      - moto
+
+  bookings-service:
+    build: ./bookings-service
+    environment:
+      <<: *api-env
+      ROOMS_SERVICE_URL: http://rooms-service:5000
+      BREAK_HEALTH: "false"
+    depends_on:
+      rooms-service:
+        condition: service_healthy
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "8080:80"                    # tests call http://localhost:8080
+    environment:
+      APP_VERSION: ci-integration
+    depends_on:
+      rooms-service:
+        condition: service_healthy
+      bookings-service:
+        condition: service_healthy

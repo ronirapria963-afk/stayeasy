@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<!--
+  StayEasy single-page UI.
+  WHAT: lists, adds, edits and deletes rooms; creates, lists and cancels bookings.
+  WHY plain HTML + vanilla JS: no build step, nothing to compile in CI, and the
+  page is served directly by nginx. All data comes from /api/* (same origin).
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>StayEasy: hotel room reservations</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>StayEasy</h1>
+    <p class="tagline">Hotel room reservations</p>
+  </header>
+
+  <!-- Messages for success/failure of every action (aria-live so screen readers announce them). -->
+  <div id="message" role="status" aria-live="polite" hidden></div>
+
+  <main>
+    <section aria-labelledby="rooms-heading">
+      <h2 id="rooms-heading">Rooms</h2>
+
+      <!-- One form for both "add" and "edit": room_id hidden field is empty when adding. -->
+      <form id="room-form" class="card" novalidate>
+        <input type="hidden" id="room-id">
+        <label>Number <input id="room-number" required maxlength="10" placeholder="101"></label>
+        <label>Type
+          <select id="room-type">
+            <option value="single">single</option>
+            <option value="double">double</option>
+            <option value="suite">suite</option>
+          </select>
+        </label>
+        <label>Price / night <input id="room-price" type="number" min="0.01" step="0.01" required placeholder="99.00"></label>
+        <label>Status
+          <select id="room-status">
+            <option value="available">available</option>
+            <option value="maintenance">maintenance</option>
+          </select>
+        </label>
+        <div class="actions">
+          <button type="submit" id="room-submit">Add room</button>
+          <button type="button" id="room-cancel" class="secondary" hidden>Cancel edit</button>
+        </div>
+      </form>
+
+      <table>
+        <thead><tr><th>Number</th><th>Type</th><th>Price</th><th>Status</th><th></th></tr></thead>
+        <tbody id="rooms-body"><tr><td colspan="5">Loading…</td></tr></tbody>
+      </table>
+    </section>
+
+    <section aria-labelledby="bookings-heading">
+      <h2 id="bookings-heading">Bookings</h2>
+
+      <form id="booking-form" class="card" novalidate>
+        <label>Room <select id="booking-room" required></select></label>
+        <label>Guest name <input id="booking-guest" required maxlength="100" placeholder="Jane Doe"></label>
+        <label>Check-in <input id="booking-in" type="date" required></label>
+        <label>Check-out <input id="booking-out" type="date" required></label>
+        <div class="actions"><button type="submit">Create booking</button></div>
+      </form>
+
+      <table>
+        <thead><tr><th>Room</th><th>Guest</th><th>Check-in</th><th>Check-out</th><th></th></tr></thead>
+        <tbody id="bookings-body"><tr><td colspan="5">Loading…</td></tr></tbody>
+      </table>
+    </section>
+  </main>
+
+  <!-- The version comes from /version.json (APP_VERSION set at deploy time), so each deploy is visible. -->
+  <footer>StayEasy · version <span id="app-version">…</span></footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

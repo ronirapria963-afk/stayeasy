@@ -1,0 +1,72 @@
+# nginx config for the StayEasy frontend container.
+#
+# WHAT: serves the static UI and reverse-proxies the two APIs, so the browser
+#       only ever talks to one origin (no CORS needed).
+# WHY a *.template: the official nginx image runs envsubst on files in
+#       /etc/nginx/templates at start-up, which lets us inject ${APP_VERSION}
+#       (set by Elastic Beanstalk at deploy time) without rebuilding the image.
+#       Only variables that exist in the environment are substituted, so
+#       nginx's own $variables below are left untouched.
+
+# One JSON line per request, consistent with the Python services' logs.
+log_format stayeasy_json escape=json
+  '{"timestamp":"$time_iso8601","level":"INFO","service":"frontend",'
+  '"method":"$request_method","path":"$uri","status":$status,'
+  '"duration_s":$request_time,"upstream":"$upstream_addr"}';
+
+server {
+    listen 80;
+    server_name _;
+
+    access_log /dev/stdout stayeasy_json;
+
+    # Docker's embedded DNS. Resolving upstreams per request (via variables)
+    # means nginx starts even if an API container is still booting, and
+    # `nginx -t` works in CI where the API hostnames do not exist.
+    resolver 127.0.0.11 valid=10s ipv6=off;
+    set $rooms_upstream    rooms-service:5000;
+    set $bookings_upstream bookings-service:5000;
+
+    root  /usr/share/nginx/html;
+    index index.html;
+
+    # Shared proxy settings: fail fast so a dead API gives a quick 502/504.
+    proxy_connect_timeout 3s;
+    proxy_read_timeout    15s;
+    proxy_set_header Host              $host;
+    proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
+
+    # Load balancer health check. Proxies to the deep check so one probe
+    # covers nginx -> bookings-service -> DynamoDB + rooms-service.
+    location = /health {
+        access_log off;  # every ~15 s per instance; keeps logs readable
+        rewrite ^ /health/deep break;
+        proxy_pass http://$bookings_upstream;
+    }
+
+    # /api/rooms/...    -> rooms-service    /rooms/...
+    location /api/rooms/ {
+        rewrite ^/api/rooms/(.*)$ /rooms/$1 break;
+        proxy_pass http://$rooms_upstream;
+    }
+
+    # /api/bookings/... -> bookings-service /bookings/...
+    location /api/bookings/ {
+        rewrite ^/api/bookings/(.*)$ /bookings/$1 break;
+        proxy_pass http://$bookings_upstream;
+    }
+
+    # Deployed version, shown in the UI footer so every deploy is visible in a demo.
+    location = /version.json {
+        default_type application/json;
+        add_header Cache-Control "no-store";
+        return 200 '{"version":"${APP_VERSION}"}';
+    }
+
+    # Static UI. no-cache = browser revalidates, so a new release shows up at once.
+    location / {
+        add_header Cache-Control "no-cache";
+        try_files $uri $uri/ /index.html;
+    }
+}

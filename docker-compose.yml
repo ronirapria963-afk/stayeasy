@@ -1,0 +1,47 @@
+# Production stack, run by Elastic Beanstalk ("Docker running on 64bit Amazon Linux 2023").
+#
+# WHAT: three containers on one instance. Only the frontend (nginx) publishes a
+#       host port; the APIs are reachable only on the internal compose network.
+# WHY:  with docker-compose.yml, Elastic Beanstalk runs no nginx proxy of its own,
+#       so our nginx must publish host port 80 for the load balancer to reach it.
+#       Images are built on the instance from each service's Dockerfile, so no
+#       container registry is needed.
+#
+# Environment properties set on the EB environment (.ebextensions) are written by
+# EB to a `.env` file next to this file; Compose reads it for ${VAR} substitution.
+# Every variable has a default so the file also works without EB.
+
+services:
+  rooms-service:
+    build: ./rooms-service
+    restart: unless-stopped          # come back automatically after a crash or instance reboot
+    environment:
+      AWS_REGION: ${AWS_REGION:-us-east-1}
+      ROOMS_TABLE: ${ROOMS_TABLE:-stayeasy-rooms}
+
+  bookings-service:
+    build: ./bookings-service
+    restart: unless-stopped
+    environment:
+      AWS_REGION: ${AWS_REGION:-us-east-1}
+      BOOKINGS_TABLE: ${BOOKINGS_TABLE:-stayeasy-bookings}
+      ROOMS_SERVICE_URL: ${ROOMS_SERVICE_URL:-http://rooms-service:5000}
+      # Only the failed-deploy demo sets this to "true" (in a throwaway bundle).
+      BREAK_HEALTH: ${BREAK_HEALTH:-false}
+    depends_on:
+      rooms-service:
+        condition: service_healthy   # wait for the Dockerfile HEALTHCHECK to pass
+
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    ports:
+      - "80:80"                      # the ALB health check and user traffic arrive here
+    environment:
+      # Shown in the UI footer; the CI deploy job sets it per release.
+      APP_VERSION: ${APP_VERSION:-dev}
+    depends_on:
+      rooms-service:
+        condition: service_healthy
+      bookings-service:
+        condition: service_healthy

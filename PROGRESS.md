@@ -1,0 +1,48 @@
+# StayEasy progress
+
+Tick each item as it is finished and verified. Resume from the first unticked item.
+
+## Phase 0: Setup
+- [x] 0.1 PROGRESS.md created
+- [x] 0.2 Tools installed (git, python, aws, eb, gh) and versions printed
+- [x] 0.3 GitHub CLI logged in (M3)
+- [ ] 0.4 Alert email saved to `.alert-email` (M4)
+- [x] 0.5 GitHub repo `stayeasy` created, local repo initialised, anonymous git identity set
+
+## Phase 1: App and unit tests (no AWS)
+- [ ] 1.1 rooms-service + unit tests
+- [ ] 1.2 bookings-service + unit tests
+- [ ] 1.3 frontend (nginx + UI)
+- [ ] 1.4 Dockerfiles, docker-compose.yml, docker-compose.test.yml
+- [ ] 1.5 .gitignore, .gitattributes, .ebextensions, scripts
+- [ ] 1.6 Unit tests pass locally with >= 80% coverage per service
+- [ ] 1.7 Committed and pushed
+
+## Phase 2: AWS deploy (M2, M5)
+- [ ] 2.1 AWS credentials valid (`aws sts get-caller-identity`)
+- [ ] 2.2 `setup-aws.sh` run: tables, EB environment Green, monitoring, seed data
+- [ ] 2.3 SNS subscription confirmed (M5)
+- [ ] 2.4 Live UI CRUD verified; data visible in DynamoDB
+
+## Phase 3: Pipeline
+- [ ] 3.1 GitHub secrets set; `production` environment created
+- [ ] 3.2 Fully green run on `main` including deploy + smoke test
+- [ ] 3.3 New APP_VERSION visible in live UI footer
+
+## Phase 4: Evidence
+- [ ] 4a Zero-downtime deploy (0 failed requests)
+- [ ] 4b Failed deploy rejected by Immutable policy
+- [ ] 4c Auto-rollback on smoke failure
+- [ ] 4d Failing test blocks deploy on PR
+- [ ] 4e Alarm + SNS email
+- [ ] 4f Manual rollback workflow
+
+## Phase 5: Documentation
+- [ ] 5.1 README.md
+- [ ] 5.2 docs/TEST-REPORT.md
+- [ ] 5.3 docs/EVIDENCE-CHECKLIST.md
+- [ ] 5.4 docs/REPORT-FACTS.md
+
+## Phase 6: Budget check and handover (M7)
+- [ ] 6.1 Running resources listed with costs
+- [ ] 6.2 Human decided keep/terminate

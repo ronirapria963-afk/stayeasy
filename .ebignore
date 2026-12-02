@@ -1,0 +1,27 @@
+# Files left OUT of the application bundle uploaded by `eb deploy`.
+# WHY .ebignore: when it exists the EB CLI zips the working folder instead of
+# `git archive HEAD`, so the deploy job can add the generated version file
+# (.ebextensions/99-app-version.config) without committing it.
+# Only docker-compose.yml, .ebextensions/ and the three service folders are needed.
+.git/
+.github/
+.venv/
+.vscode/
+.idea/
+.elasticbeanstalk/
+docs/
+scripts/
+tests/
+*/tests/
+**/__pycache__/
+*.pyc
+.pytest_cache/
+.coverage
+*.xml
+*.md
+*.zip
+.alert-email
+.env
+docker-compose.test.yml
+*/requirements-dev.txt
+*/pytest.ini
