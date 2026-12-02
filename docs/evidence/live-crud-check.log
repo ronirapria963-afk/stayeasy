@@ -1,0 +1,15 @@
+# Live CRUD check against the deployed app (2026-12-02T21:31:47Z)
+# Same API calls the UI makes, through ALB -> nginx -> services -> DynamoDB
+## UI page: 200 ; title: <title>StayEasy: hotel room reservations
+CREATE room: {"number":"401","price":199.5,"room_id":"d5740276-abe3-4852-8902-42f58d097cf5","status":"available","type":"suite"}
+EDIT room:   {"number":"401","price":189.0,"room_id":"d5740276-abe3-4852-8902-42f58d097cf5","status":"maintenance","type":"suite"}
+READ room:   {"number":"401","price":189.0,"room_id":"d5740276-abe3-4852-8902-42f58d097cf5","status":"maintenance","type":"suite"}
+DynamoDB rooms item: 401	189	maintenance
+CREATE booking: {"booking_id":"310d2a25-0c9b-4cd9-a032-e74e67b02849","check_in":"2027-02-10","check_out":"2027-02-13","created_at":"2026-12-02T21:31:54+00:00","guest_name":"Demo Guest","room_id":"ce73c5bc-8552-4929-b3ca-753ada3d0956"}
+LIST bookings count: 1
+DynamoDB bookings item: Demo Guest	2027-02-10	2027-02-13
+OVERLAP booking (expect 409): 409
+MISSING room booking (expect 400): {"error":"Room nope does not exist"}
+CANCEL booking: HTTP 204
+DELETE room:    HTTP 204
+DynamoDB after delete (expect empty): [None]

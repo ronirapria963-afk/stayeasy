@@ -17,7 +17,9 @@ if [[ -z "$URL" ]]; then
 fi
 URL="${URL%/}"
 
-count=$(curl -s --max-time 10 "$URL/api/rooms/" | grep -o '"room_id"' | wc -l | tr -d ' ')
+body=$(curl -s --fail --max-time 10 "$URL/api/rooms/") || die "GET $URL/api/rooms/ failed; is the app healthy?"
+# `|| true`: grep exits 1 when there are no rooms, which pipefail would treat as an error.
+count=$( { grep -o '"room_id"' <<<"$body" || true; } | wc -l | tr -d ' ')
 if [[ "$count" != "0" ]]; then
   log "Rooms table already has $count room(s); not seeding"
   exit 0
