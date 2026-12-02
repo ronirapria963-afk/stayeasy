@@ -1,0 +1,9 @@
+# Keep the build context small and keep tests/dev files out of the production image.
+tests/
+__pycache__/
+*.pyc
+.pytest_cache/
+.coverage
+coverage.xml
+junit.xml
+requirements-dev.txt

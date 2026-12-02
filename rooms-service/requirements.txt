@@ -1,0 +1,4 @@
+# Runtime dependencies for rooms-service. Pinned so every build (CI and EB) is identical.
+Flask==3.1.3
+gunicorn==27.0.1
+boto3==1.44.18

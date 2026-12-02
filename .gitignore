@@ -1,0 +1,29 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.coverage
+coverage*.xml
+junit*.xml
+htmlcov/
+
+# Secrets and personal data: NEVER commit these.
+.alert-email
+.env
+*.pem
+credentials
+
+# Elastic Beanstalk CLI: keep the shared config, ignore local state.
+.elasticbeanstalk/*
+!.elasticbeanstalk/config.yml
+.elasticbeanstalk/*_staging.yml
+# Written by CI/scripts at deploy time (version label), never committed.
+.ebextensions/99-app-version.config
+
+# Build artefacts and editor junk
+*.zip
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

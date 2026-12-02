@@ -1,0 +1,3 @@
+# Only templates/ and html/ are needed in the image.
+Dockerfile
+.dockerignore

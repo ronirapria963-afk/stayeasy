@@ -1,0 +1,4 @@
+# Dependencies for the integration and smoke tests (run on the CI runner, not in containers).
+pytest==9.2.0
+requests==2.34.2
+boto3==1.44.18
