@@ -26,8 +26,8 @@ Tick each item as it is finished and verified. Resume from the first unticked it
 
 ## Phase 3: Pipeline
 - [x] 3.1 GitHub secrets set; `production` environment created
-- [ ] 3.2 Fully green run on `main` including deploy + smoke test
-- [ ] 3.3 New APP_VERSION visible in live UI footer
+- [x] 3.2 Fully green run on main incl. deploy + smoke test (run 46975457011, ~11 min)
+- [x] 3.3 Live /version.json shows gh-2-590c2fd
 
 ## Phase 4: Evidence
 - [ ] 4a Zero-downtime deploy (0 failed requests)
