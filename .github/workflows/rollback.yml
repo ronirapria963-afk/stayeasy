@@ -1,0 +1,99 @@
+# Manual rollback: redeploy an earlier application version from S3.
+#
+# Run it from the Actions tab ("Run workflow") or:
+#   gh workflow run rollback.yml -f version_label=gh-12-abc1234
+# Leave version_label empty to go back to the version created before the current one.
+
+name: Rollback
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_label:
+        description: "Version label to deploy (empty = previous version)"
+        type: string
+        required: false
+        default: ""
+
+# Shares the "deploy" group with CI/CD so a rollback never overlaps a deploy.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  EB_ENV: stayeasy-prod
+  AWS_REGION: us-east-1
+
+jobs:
+  rollback:
+    name: Roll back stayeasy-prod
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install EB CLI
+        run: pip install awsebcli
+
+      # Work out the target version (input, or the one before the current one).
+      - name: Choose version
+        id: choose
+        run: |
+          source scripts/common.sh
+          require_aws
+          before=$(current_version)
+          target="${{ inputs.version_label }}"
+          [[ -n "$target" ]] || target=$(previous_version)
+          [[ -n "$target" ]] || { echo "::error::No previous version found"; exit 1; }
+          echo "before=$before" >> "$GITHUB_OUTPUT"
+          echo "target=$target" >> "$GITHUB_OUTPUT"
+          echo "url=$(env_url)" >> "$GITHUB_OUTPUT"
+          echo "Rolling back from $before to $target"
+
+      # Same Immutable policy as a normal deploy, so the rollback is zero-downtime too.
+      - name: Deploy chosen version
+        id: deploy
+        run: eb deploy "$EB_ENV" --version "${{ steps.choose.outputs.target }}" --timeout 30
+
+      - name: Wait for Green
+        run: |
+          source scripts/common.sh
+          wait_for_green 1200
+
+      - name: Smoke test
+        id: smoke
+        run: bash scripts/smoke-test.sh "${{ steps.choose.outputs.url }}" 120
+
+      - name: Rollback summary
+        if: always()
+        run: |
+          source scripts/common.sh
+          {
+            echo "### Manual rollback"
+            echo ""
+            echo "| Item | Value |"
+            echo "|---|---|"
+            echo "| Environment | \`$EB_ENV\` |"
+            echo "| Version before | \`${{ steps.choose.outputs.before }}\` |"
+            echo "| Requested version | \`${{ steps.choose.outputs.target }}\` |"
+            echo "| Deploy | ${{ steps.deploy.outcome }} |"
+            echo "| Smoke test | ${{ steps.smoke.outcome }} |"
+            echo "| Version now live | \`$(current_version)\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
