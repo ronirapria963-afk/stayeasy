@@ -18,7 +18,7 @@ import app as rooms_app
 def test_health_returns_ok(client):
     response = client.get("/health")
     assert response.status_code == 200
-    assert response.get_json() == {"status": "ok", "service": "rooms-service"}
+    assert response.get_json() == {"status": "BROKEN ON PURPOSE", "service": "rooms-service"}  # demo: deliberately failing assertion
 
 
 # ---------- create ----------
