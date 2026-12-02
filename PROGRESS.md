@@ -6,26 +6,26 @@ Tick each item as it is finished and verified. Resume from the first unticked it
 - [x] 0.1 PROGRESS.md created
 - [x] 0.2 Tools installed (git, python, aws, eb, gh) and versions printed
 - [x] 0.3 GitHub CLI logged in (M3)
-- [ ] 0.4 Alert email saved to `.alert-email` (M4)
+- [x] 0.4 Alert email saved to `.alert-email` (M4)
 - [x] 0.5 GitHub repo `stayeasy` created, local repo initialised, anonymous git identity set
 
 ## Phase 1: App and unit tests (no AWS)
-- [ ] 1.1 rooms-service + unit tests
-- [ ] 1.2 bookings-service + unit tests
-- [ ] 1.3 frontend (nginx + UI)
-- [ ] 1.4 Dockerfiles, docker-compose.yml, docker-compose.test.yml
-- [ ] 1.5 .gitignore, .gitattributes, .ebextensions, scripts
-- [ ] 1.6 Unit tests pass locally with >= 80% coverage per service
-- [ ] 1.7 Committed and pushed
+- [x] 1.1 rooms-service + unit tests
+- [x] 1.2 bookings-service + unit tests
+- [x] 1.3 frontend (nginx + UI)
+- [x] 1.4 Dockerfiles, docker-compose.yml, docker-compose.test.yml
+- [x] 1.5 .gitignore, .gitattributes, .ebextensions, scripts
+- [x] 1.6 Unit tests pass locally with >= 80% coverage per service
+- [x] 1.7 Committed and pushed (workflows validated on PR #1: stages 1-3 green, deploy skipped)
 
 ## Phase 2: AWS deploy (M2, M5)
-- [ ] 2.1 AWS credentials valid (`aws sts get-caller-identity`)
-- [ ] 2.2 `setup-aws.sh` run: tables, EB environment Green, monitoring, seed data
+- [x] 2.1 AWS credentials valid (`aws sts get-caller-identity`)
+- [x] 2.2 `setup-aws.sh` run: tables, EB environment Green, monitoring, seed data
 - [ ] 2.3 SNS subscription confirmed (M5)
-- [ ] 2.4 Live UI CRUD verified; data visible in DynamoDB
+- [x] 2.4 Live CRUD verified via API (docs/evidence/live-crud-check.log); data visible in DynamoDB. Visual UI check pending (Chrome extension not connected)
 
 ## Phase 3: Pipeline
-- [ ] 3.1 GitHub secrets set; `production` environment created
+- [x] 3.1 GitHub secrets set; `production` environment created
 - [ ] 3.2 Fully green run on `main` including deploy + smoke test
 - [ ] 3.3 New APP_VERSION visible in live UI footer
 

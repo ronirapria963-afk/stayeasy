@@ -80,8 +80,9 @@ else
     --instance_type t3.small \
     --keyname vockey \
     --min-instances 1 --max-instances 2 \
-    --label "$LABEL" \
     --timeout 30
+  # (eb create has no --label option; EB names this first version itself.
+  #  $LABEL is still shown in the UI footer through APP_VERSION.)
 fi
 
 # ---- 5. Wait for Green -----------------------------------------------------------
