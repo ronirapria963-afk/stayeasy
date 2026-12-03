@@ -30,7 +30,7 @@ Tick each item as it is finished and verified. Resume from the first unticked it
 - [x] 3.3 Live /version.json shows gh-2-590c2fd
 
 ## Phase 4: Evidence
-- [ ] 4a Zero-downtime deploy (0 failed requests)
+- [x] 4a Zero-downtime deploy: 464 requests, 0 failed, gh-3 -> gh-5 (docs/evidence/zero-downtime-deploy.log, run 47036272920)
 - [ ] 4b Failed deploy rejected by Immutable policy
 - [ ] 4c Auto-rollback on smoke failure
 - [x] 4d Failing test blocks deploy on PR #2 (docs/evidence/failing-test-blocks-deploy.md)
