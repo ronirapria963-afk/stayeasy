@@ -31,6 +31,8 @@ export PATH="$HOME/bin:$PATH:/c/Program Files/Amazon/AWSCLIV2:/c/Program Files/G
 
 # If the `eb` launcher cannot run (Windows Application Control blocks pip's eb.exe
 # on some machines), call the EB CLI through Python instead.
+# sys.argv[0] is set to "eb" because the EB CLI reads its own program name from it
+# (for help and error messages); otherwise it would show "-c".
 if ! eb --version >/dev/null 2>&1; then
   eb() { python -c "import sys; sys.argv[0]='eb'; from ebcli.core.ebcore import main; sys.exit(main())" "$@"; }
 fi
@@ -72,13 +74,14 @@ current_version() {
     --query 'Environments[0].VersionLabel' --output text
 }
 
-# The version created just before the one now running, skipping labels that start
-# with "broken-" (bundles from the failed-deploy demo that must never be restored).
+# The version created just before the one now running. Skips versions that must
+# never be restored: labels starting with "broken-" (failed-deploy demo bundles) and
+# versions the pipeline marked "ROLLED-BACK" in their description (failed smoke test).
 previous_version() {
   local current
   current=$(current_version)
   aws elasticbeanstalk describe-application-versions --application-name "$APP_NAME" \
-    --query 'reverse(sort_by(ApplicationVersions,&DateCreated))[].VersionLabel' --output text \
+    --query "reverse(sort_by(ApplicationVersions,&DateCreated))[?VersionLabel=='$current' || !starts_with(Description || '', 'ROLLED-BACK')].VersionLabel" --output text \
     | tr '\t' '\n' | tr -d '\r' | grep -v '^broken-' \
     | awk -v cur="$current" 'found { print; exit } $0 == cur { found = 1 }'
 }

@@ -10,21 +10,25 @@ import requests
 
 
 def test_ui_is_served(base_url):
+    """nginx serves the StayEasy web UI at /."""
     response = requests.get(f"{base_url}/", timeout=5)
     assert response.status_code == 200
     assert "StayEasy" in response.text
 
 
 def test_version_endpoint_reports_app_version(base_url):
+    """/version.json reports the APP_VERSION passed to the frontend container."""
     assert requests.get(f"{base_url}/version.json", timeout=5).json() == {"version": "ci-integration"}
 
 
 def test_health_covers_whole_chain(base_url):
+    """/health through nginx runs the deep check: DynamoDB and rooms-service both OK."""
     body = requests.get(f"{base_url}/health", timeout=5).json()
     assert body == {"status": "ok", "checks": {"dynamodb": "ok", "rooms_service": "ok"}}
 
 
 def test_room_crud(base_url):
+    """Full room create, list, update and delete works through the nginx /api/rooms/ route."""
     rooms = f"{base_url}/api/rooms/"
     number = uuid.uuid4().hex[:6]  # unique, so the test can be re-run against the same stack
 
@@ -42,12 +46,14 @@ def test_room_crud(base_url):
 
 
 def test_room_validation_through_nginx(base_url):
+    """Validation errors (400 with a JSON message) pass through nginx unchanged."""
     response = requests.post(f"{base_url}/api/rooms/", json={"number": "1"}, timeout=5)
     assert response.status_code == 400
     assert "Missing required field" in response.json()["error"]
 
 
 def test_booking_crud_uses_rooms_service(base_url):
+    """Booking CRUD works end to end, with a real HTTP room check and 409 on overlap."""
     room = requests.post(
         f"{base_url}/api/rooms/", json={"number": uuid.uuid4().hex[:6], "type": "double", "price": 99}, timeout=5
     ).json()
@@ -78,6 +84,7 @@ def test_booking_crud_uses_rooms_service(base_url):
 
 
 def test_booking_for_missing_room_is_rejected(base_url):
+    """A booking for a room that does not exist is rejected with 400 across the real network."""
     response = requests.post(
         f"{base_url}/api/bookings/",
         json={"room_id": "no-such-room", "guest_name": "Nobody", "check_in": "2027-01-01", "check_out": "2027-01-02"},
@@ -88,6 +95,7 @@ def test_booking_for_missing_room_is_rejected(base_url):
 
 
 def test_unknown_api_path_returns_json_404(base_url):
+    """An unknown room id through nginx returns the service's JSON 404."""
     response = requests.get(f"{base_url}/api/rooms/{uuid.uuid4()}", timeout=5)
     assert response.status_code == 404
     assert "not found" in response.json()["error"].lower()

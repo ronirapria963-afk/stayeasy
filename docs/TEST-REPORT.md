@@ -7,9 +7,12 @@ All numbers below come from real runs: local pytest, GitHub Actions run logs, an
 
 | Service | Tests | Passed | Failed | Line coverage | Gate |
 |---|---|---|---|---|---|
-| rooms-service | 39 | 39 | 0 | **100%** (160/160 statements) | ≥ 80% ✅ |
-| bookings-service | 45 | 45 | 0 | **100%** (195/195 statements) | ≥ 80% ✅ |
-| **Total** | **84** | **84** | **0** | | |
+| rooms-service | 41 | 41 | 0 | **100%** (168/168 statements) | ≥ 80% ✅ |
+| bookings-service | 48 | 48 | 0 | **100%** (202/202 statements) | ≥ 80% ✅ |
+| **Total** | **89** | **89** | **0** | | |
+
+(The first CI runs had 39 + 45 = 84 tests. Five tests were added after a code review: natural room-number sorting,
+URL-encoding of `room_id` in the rooms-service call, and conditional booking updates.)
 
 Tools: pytest 9.2.0, pytest-cov 7.1.0, moto 5.2.6 (`mock_aws`, no real AWS calls). The same results came from
 the local venv (Python 3.12.10, Windows) and from every CI run (Ubuntu). Each CI run uploads JUnit and
@@ -17,7 +20,8 @@ coverage XML as artifacts (`test-reports-rooms-service`, `test-reports-bookings-
 
 What the tests cover: full CRUD for both APIs, every validation rule (400), not-found (404), double-booking
 (409), rooms-service down or erroring (503), DynamoDB errors (503 without leaking details), scan pagination,
-the deep health check (DynamoDB down, rooms-service down/unhealthy, `BREAK_HEALTH`), and the JSON log format.
+the deep health check (DynamoDB down, rooms-service down/unhealthy, `BREAK_HEALTH`), the JSON log format,
+path-traversal input (`room_id = "../health"`), and an update racing with a cancellation.
 
 ## 2. Frontend config test
 
@@ -70,7 +74,7 @@ Job durations, run 47036272920 (typical):
 
 Run 46975457011: tests and builds took 2 min 0 s, deploy 9 min 0 s, whole run ≈ 11 min.
 
-The brief targets < 10 minutes. The test and build stages take about 2 minutes. The Immutable deploy alone takes
+The project plan targets < 10 minutes. The test and build stages take about 2 minutes. The Immutable deploy alone takes
 8–10 minutes (a new instance launches, the images build on it, it passes health checks, and the old instance
 drains). That is the price of zero-downtime, self-rejecting deploys.
 

@@ -28,6 +28,8 @@ import uuid
 from datetime import date, datetime, timezone
 
 import boto3
+from urllib.parse import quote
+
 import requests
 from botocore.exceptions import BotoCoreError, ClientError
 from flask import Flask, g, jsonify, request
@@ -39,16 +41,23 @@ MAX_STAY_NIGHTS = 365
 ROOMS_TIMEOUT_SECONDS = 3
 
 
+# NOTE: JsonFormatter, StdoutHandler and build_logger are deliberately duplicated in
+# rooms-service: each service is built from its own folder (separate Docker build
+# context) and must stay deployable on its own, so there is no shared library.
+
+
 class JsonFormatter(logging.Formatter):
     """Format every log record as one JSON object per line (queryable in CloudWatch Logs Insights)."""
 
     def format(self, record):
+        """Return the record as a JSON string with timestamp, level, service, message and any extra fields."""
         entry = {
             "timestamp": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
             "level": record.levelname,
             "service": SERVICE_NAME,
             "message": record.getMessage(),
         }
+        # Request logs attach structured fields through `extra={"fields": {...}}`.
         entry.update(getattr(record, "fields", {}))
         return json.dumps(entry)
 
@@ -58,17 +67,19 @@ class StdoutHandler(logging.StreamHandler):
 
     @property
     def stream(self):
+        """Look up sys.stdout on every write instead of caching it at start-up."""
         return sys.stdout
 
     @stream.setter
     def stream(self, _value):
+        """Ignore the stream that StreamHandler.__init__ tries to set."""
         pass
 
 
 def build_logger():
     """Create a stdout logger; Docker captures stdout and EB ships it to CloudWatch."""
     logger = logging.getLogger(SERVICE_NAME)
-    if not logger.handlers:
+    if not logger.handlers:  # avoid duplicate handlers (duplicate log lines) when create_app() runs twice in tests
         handler = StdoutHandler()
         handler.setFormatter(JsonFormatter())
         logger.addHandler(handler)
@@ -145,8 +156,11 @@ def create_app():
         Returns True/False; raises DependencyError if rooms-service is down,
         so the client sees 503 (try again) rather than a misleading 400.
         """
+        # Percent-encode the id (including "/" and ".") so user input like "../health"
+        # cannot change which rooms-service endpoint is called.
+        url = f"{rooms_url}/rooms/{quote(room_id, safe='')}"
         try:
-            response = requests.get(f"{rooms_url}/rooms/{room_id}", timeout=ROOMS_TIMEOUT_SECONDS)
+            response = requests.get(url, timeout=ROOMS_TIMEOUT_SECONDS)
         except requests.RequestException as error:
             raise DependencyError(f"rooms-service unreachable: {error}") from error
         if response.status_code == 200:
@@ -181,6 +195,7 @@ def create_app():
 
     @app.before_request
     def start_timer():
+        """Remember when the request started so the access log can show its duration."""
         g.start_time = time.perf_counter()
 
     @app.after_request
@@ -202,29 +217,35 @@ def create_app():
 
     @app.errorhandler(ValidationError)
     def handle_validation(error):
+        """Invalid input -> 400 with a message that is safe to show to the user."""
         return jsonify(error=str(error)), 400
 
     @app.errorhandler(ConflictError)
     def handle_conflict(error):
+        """Overlapping booking -> 409 Conflict."""
         return jsonify(error=str(error)), 409
 
     @app.errorhandler(DependencyError)
     def handle_dependency(error):
+        """rooms-service unreachable -> 503 so the client knows to retry (not the client's fault)."""
         logger.error("dependency_error", extra={"fields": {"error": str(error)}})
         return jsonify(error="Rooms service unavailable, please retry"), 503
 
     @app.errorhandler(ClientError)
     @app.errorhandler(BotoCoreError)
     def handle_aws_error(error):
+        """DynamoDB failure -> 503. Details are logged for operators but not leaked to clients."""
         logger.error("dynamodb_error", extra={"fields": {"error": str(error)}})
         return jsonify(error="Database unavailable, please retry"), 503
 
     @app.errorhandler(404)
     def handle_not_found(_error):
+        """Unknown route -> JSON 404 (instead of Flask's HTML page) so API clients can parse it."""
         return jsonify(error="Not found"), 404
 
     @app.errorhandler(405)
     def handle_method_not_allowed(_error):
+        """Wrong HTTP method -> JSON 405."""
         return jsonify(error="Method not allowed"), 405
 
     @app.get("/health")
@@ -281,6 +302,7 @@ def create_app():
 
     @app.get("/bookings/<booking_id>")
     def get_booking(booking_id):
+        """Fetch one booking by id; 404 if it does not exist."""
         item = table.get_item(Key={"booking_id": booking_id}).get("Item")
         if item is None:
             return jsonify(error=f"Booking {booking_id} not found"), 404
@@ -299,6 +321,7 @@ def create_app():
         changes = request.get_json(silent=True)
         if not isinstance(changes, dict):
             raise ValidationError("Request body must be a JSON object")
+        # Only these fields may be changed by a client: booking_id and created_at are server-owned.
         editable = {k: v for k, v in changes.items() if k in ("room_id", "guest_name", "check_in", "check_out")}
         if not editable:
             raise ValidationError("Nothing to update: supply room_id, guest_name, check_in or check_out")
@@ -308,8 +331,15 @@ def create_app():
             raise ValidationError(f"Room {updated['room_id']} does not exist")
         check_no_overlap(updated, ignore_id=booking_id)
 
+        # Merge so server-owned fields (booking_id, created_at) are kept.
         item = {**existing, **updated}
-        table.put_item(Item=item)
+        try:
+            # Condition: fail rather than resurrect a booking that was cancelled meanwhile.
+            table.put_item(Item=item, ConditionExpression="attribute_exists(booking_id)")
+        except ClientError as error:
+            if error.response["Error"]["Code"] == "ConditionalCheckFailedException":
+                return jsonify(error=f"Booking {booking_id} not found"), 404
+            raise
         return jsonify(item)
 
     @app.delete("/bookings/<booking_id>")

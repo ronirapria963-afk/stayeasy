@@ -112,11 +112,13 @@ One probe therefore covers the whole chain, so a release with any broken link ne
 .ebignore                       what goes into the deploy bundle
 docker-compose.yml              production stack (used by Elastic Beanstalk)
 docker-compose.test.yml         CI integration stack (adds moto server, dummy credentials)
-frontend/                       nginx Dockerfile, config template, static UI (HTML/JS/CSS)
+frontend/                       nginx Dockerfile, templates/default.conf.template (the nginx config; a template so
+                                ${APP_VERSION} is filled in at start-up), static UI in html/ (HTML/JS/CSS)
 rooms-service/                  Flask API + Dockerfile + unit tests
 bookings-service/               Flask API + Dockerfile + unit tests
 tests/integration/              end-to-end tests through nginx
-scripts/                        setup, monitoring, seed, smoke test, rollback, demos, teardown
+scripts/                        setup, monitoring, seed, smoke test, rollback, demos, teardown;
+                                common.sh holds the shared names and helpers they all use
 docs/                           test report, evidence checklist, report facts, evidence logs
 ```
 
@@ -214,7 +216,8 @@ Lab credentials last about 4 hours, and EC2 instances stop when a session ends (
 * `concurrency: deploy` (no cancel) means two deploys never overlap and a running deploy is never killed halfway.
 * `workflow_dispatch` with `simulate_smoke_failure=true` forces the smoke test to fail, to demonstrate the rollback.
 * The AWS account ID is masked in logs (`mask-aws-account-id`), and secrets are never echoed.
-* A typical full run takes **~11 minutes**: about 2 minutes of tests and builds, then 8–10 minutes for the Immutable deploy.
+* A typical full run takes **≈ 11–12 minutes**: about 2 minutes of tests and builds, then 8–10 minutes for the Immutable deploy.
+  The project plan's target was under 10 minutes; the Immutable deploy alone exceeds it (see Known limitations).
 
 ## Rollback
 
@@ -243,7 +246,7 @@ Example CloudWatch Logs Insights query on the container log group:
 
 ```
 fields @timestamp, @message
-| filter @message like /"status": 5/
+| filter @message like /"status": ?5/
 | sort @timestamp desc
 ```
 
@@ -291,6 +294,14 @@ of the above. Test the alarm path with
 * **Temporary credentials:** the pipeline can deploy only while a lab session is active and the secrets are fresh.
 * **No authentication** in the app (out of scope for the brief).
 * **Enhanced health warning** in the lab ("Access denied … LabRole") can leave the environment Yellow although the app is healthy.
+* **Configuration-only changes are not immutable:** `.ebextensions` sets `RollingUpdateType: Immutable`, but the live
+  environment reports `Health`. Code deploys, which is everything the pipeline does, use the Immutable `DeploymentPolicy`.
+* **Pipeline duration ≈ 11–12 min**, above the 10-minute target: Immutable deploys need a fresh instance and an image build on it.
+* **Concurrent writes:** overlap checks use a scan and are not atomic, so two simultaneous bookings for the same room could both
+  pass. A production system would use a conditional write on a per-room/date key. Updates are conditional, so a
+  cancelled booking cannot be brought back.
+* **Client-side monitor:** status `000` in the zero-downtime logs means the request never got an HTTP response
+  (the test laptop's network). Server-side errors are cross-checked with the ALB's own metrics.
 
 ## Cost notes
 

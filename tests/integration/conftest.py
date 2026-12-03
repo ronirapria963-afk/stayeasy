@@ -63,4 +63,5 @@ def stack_ready():
 
 @pytest.fixture
 def base_url():
+    """The stack's URL through nginx (STAYEASY_URL, default http://localhost:8080)."""
     return BASE_URL

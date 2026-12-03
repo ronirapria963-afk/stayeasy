@@ -47,7 +47,7 @@ architecture, evidence and reflection sections. Account IDs, names and emails ar
 | DynamoDB table creation | ≈ 25–30 s each |
 | CI stages 1–3 (tests, builds, integration) | ≈ 2 min |
 | Immutable deploy job (incl. smoke test) | 9 min 0 s and 9 min 54 s in two runs |
-| Whole pipeline, push → deployed | ≈ 11–12 min |
+| Whole pipeline, push → deployed | ≈ 11–12 min (11 min 0 s and 11 min 44 s) |
 | Old and new versions served side by side during a deploy | ≈ 4 min 20 s (04:38:45 → 04:43:05) |
 
 ## Problems hit and how they were fixed (useful for the reflection)
@@ -75,7 +75,13 @@ architecture, evidence and reflection sections. Account IDs, names and emails ar
    Deploys still succeeded.
 10. **Evidence-only commits trigger a full deploy.** One such run was cancelled before its deploy stage so it would
     not collide with the failed-deploy demo. Lesson: use `[skip ci]` for documentation/evidence-only commits.
-11. **Git Bash path conversion:** `/aws/elasticbeanstalk/...` log group names were rewritten into Windows paths.
+11. **Code review (by a second agent) found real bugs**, fixed before the final deploy: `room_id` was not URL-encoded in
+    the call to rooms-service (`../health` could reach the health endpoint), a booking update could resurrect a booking
+    cancelled at the same moment, the rollback workflow put its input straight into a shell script (command injection),
+    the deployment summary could report the wrong live version after a rejected deploy, "roll back to previous" could
+    pick a release that had failed its smoke test, rooms sorted "10" before "9", and the zero-downtime monitor actually
+    ticked every ~1.7 s instead of 0.5 s (two sequential requests per tick; now parallel, ≈ 0.65 s).
+12. **Git Bash path conversion:** `/aws/elasticbeanstalk/...` log group names were rewritten into Windows paths.
     Fix: `MSYS_NO_PATHCONV=1`.
 
 ## Design facts worth quoting

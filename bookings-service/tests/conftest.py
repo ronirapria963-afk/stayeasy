@@ -16,8 +16,12 @@ import pytest
 import requests
 from moto import mock_aws
 
+# Make `import app` work when pytest is run from the service folder or the repo root.
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+# Dummy credentials and region so boto3 never looks for a real profile.
+# ROOMS_SERVICE_URL points at a fake host: every call to it is answered by
+# FakeRoomsService below, never by the network.
 os.environ.update(
     {
         "AWS_ACCESS_KEY_ID": "testing",
@@ -29,10 +33,10 @@ os.environ.update(
         "ROOMS_SERVICE_URL": "http://rooms.test:5000",
     }
 )
-os.environ.pop("AWS_ENDPOINT_URL_DYNAMODB", None)
-os.environ.pop("BREAK_HEALTH", None)
+os.environ.pop("AWS_ENDPOINT_URL_DYNAMODB", None)  # never point unit tests at a real endpoint
+os.environ.pop("BREAK_HEALTH", None)  # a leftover BREAK_HEALTH=true would make deep health fail
 
-import app as bookings_app  # noqa: E402
+import app as bookings_app  # noqa: E402  (must be imported after the env vars above)
 
 
 class FakeResponse:
@@ -52,6 +56,7 @@ class FakeRoomsService:
         self.calls = []
 
     def get(self, url, timeout=None):
+        """Fake requests.get: record the URL, then answer like rooms-service would."""
         self.calls.append(url)
         assert timeout is not None, "calls to rooms-service must have a timeout"
         if self.down:
@@ -66,6 +71,7 @@ class FakeRoomsService:
 
 @pytest.fixture
 def rooms(monkeypatch):
+    """Replace requests.get in the app with FakeRoomsService and yield the fake."""
     fake = FakeRoomsService()
     monkeypatch.setattr(bookings_app.requests, "get", fake.get)
     return fake
@@ -73,6 +79,7 @@ def rooms(monkeypatch):
 
 @pytest.fixture
 def table():
+    """Create the bookings table inside moto and yield it."""
     with mock_aws():
         dynamodb = boto3.resource("dynamodb", region_name="us-east-1")
         tbl = dynamodb.create_table(
@@ -86,6 +93,7 @@ def table():
 
 @pytest.fixture
 def client(table, rooms):
+    """A Flask test client bound to the moto table and the fake rooms-service."""
     flask_app = bookings_app.create_app()
     flask_app.config["TESTING"] = True
     return flask_app.test_client()

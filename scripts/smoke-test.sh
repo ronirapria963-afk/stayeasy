@@ -23,7 +23,14 @@ log() { printf '[smoke %s] %s\n' "$(date -u +%H:%M:%S)" "$*"; }
 http() { curl -s -o "${3:-/dev/null}" -w '%{http_code}' --max-time 10 -X "$1" "$2" "${@:4}"; }
 
 body_file="$(mktemp)"
-trap 'rm -f "$body_file"' EXIT
+room_id=""
+# On exit: remove the temp file, and if a test room was created but not yet
+# deleted (a later check failed), delete it so no "S######" room stays in production.
+cleanup() {
+  [[ -n "$room_id" ]] && curl -s -o /dev/null --max-time 10 -X DELETE "$BASE_URL/api/rooms/$room_id"
+  rm -f "$body_file"
+}
+trap cleanup EXIT
 
 # 1) /health with retries: right after a deploy DNS/targets can need a moment.
 deadline=$(( $(date +%s) + HEALTH_TIMEOUT ))
@@ -57,6 +64,7 @@ log "PASS POST /api/rooms/ 201 (room $number)"
 
 code=$(http DELETE "$BASE_URL/api/rooms/$room_id")
 [[ "$code" == "204" ]] || { log "FAIL DELETE /api/rooms/<id> returned $code"; exit 1; }
+room_id=""   # deleted successfully: nothing for the cleanup trap to do
 log "PASS DELETE /api/rooms/<id> 204"
 
 version=$(curl -s --max-time 10 "$BASE_URL/version.json")

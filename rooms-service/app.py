@@ -44,6 +44,11 @@ MAX_ROOM_NUMBER_LENGTH = 10
 MAX_PRICE = Decimal("100000")
 
 
+# NOTE: JsonFormatter, StdoutHandler and build_logger are deliberately duplicated in
+# bookings-service: each service is built from its own folder (separate Docker build
+# context) and must stay deployable on its own, so there is no shared library.
+
+
 class JsonFormatter(logging.Formatter):
     """Format every log record as one JSON object per line.
 
@@ -52,6 +57,7 @@ class JsonFormatter(logging.Formatter):
     """
 
     def format(self, record):
+        """Return the record as a JSON string with timestamp, level, service, message and any extra fields."""
         entry = {
             "timestamp": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
             "level": record.levelname,
@@ -72,10 +78,12 @@ class StdoutHandler(logging.StreamHandler):
 
     @property
     def stream(self):
+        """Look up sys.stdout on every write instead of caching it at start-up."""
         return sys.stdout
 
     @stream.setter
     def stream(self, _value):
+        """Ignore the stream that StreamHandler.__init__ tries to set."""
         pass  # ignore the stream StreamHandler.__init__ tries to set
 
 
@@ -93,6 +101,20 @@ def build_logger():
 
 class ValidationError(Exception):
     """Raised when a request body is invalid; turned into an HTTP 400."""
+
+
+def room_sort_key(room):
+    """Natural sort key for room numbers, so "9" comes before "10" and "101A" after "101".
+
+    Numeric part first (rooms without a leading number go last), then the full text as a tie-breaker.
+    """
+    number = str(room.get("number", ""))
+    digits = ""
+    for char in number:
+        if not char.isdigit():
+            break
+        digits += char
+    return (0, int(digits), number) if digits else (1, 0, number)
 
 
 def serialize(item):
@@ -200,21 +222,25 @@ def create_app():
 
     @app.errorhandler(ValidationError)
     def handle_validation(error):
+        """Invalid input -> 400 with a message that is safe to show to the user."""
         return jsonify(error=str(error)), 400
 
     @app.errorhandler(ClientError)
     @app.errorhandler(BotoCoreError)
     def handle_aws_error(error):
+        """DynamoDB failure -> 503 (retryable)."""
         # Log the detail for operators, but do not leak AWS internals to clients.
         logger.error("dynamodb_error", extra={"fields": {"error": str(error)}})
         return jsonify(error="Database unavailable, please retry"), 503
 
     @app.errorhandler(404)
     def handle_not_found(_error):
+        """Unknown route -> JSON 404 (instead of Flask's HTML page) so API clients can parse it."""
         return jsonify(error="Not found"), 404
 
     @app.errorhandler(405)
     def handle_method_not_allowed(_error):
+        """Wrong HTTP method -> JSON 405."""
         return jsonify(error="Method not allowed"), 405
 
     def get_json_body():
@@ -228,7 +254,7 @@ def create_app():
 
     @app.get("/rooms")
     def list_rooms():
-        """Return every room, sorted by room number for a stable UI order."""
+        """Return every room, naturally sorted by room number (9 before 10) for a stable UI order."""
         items = []
         kwargs = {}
         # Scan is paginated by DynamoDB (1 MB pages); follow LastEvaluatedKey to get everything.
@@ -238,7 +264,7 @@ def create_app():
             if "LastEvaluatedKey" not in page:
                 break
             kwargs["ExclusiveStartKey"] = page["LastEvaluatedKey"]
-        items.sort(key=lambda room: room.get("number", ""))
+        items.sort(key=room_sort_key)
         return jsonify([serialize(item) for item in items])
 
     @app.post("/rooms")

@@ -34,8 +34,10 @@ jobs:
     timeout-minutes: 45
     environment: production
     steps:
+      # Get the scripts (common.sh, smoke-test.sh) and the EB CLI project config.
       - uses: actions/checkout@v4
 
+      # Temporary lab credentials from repository secrets; account ID masked in logs.
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
@@ -45,23 +47,35 @@ jobs:
           aws-region: ${{ env.AWS_REGION }}
           mask-aws-account-id: true
 
+      # Python for the EB CLI.
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
+      # Elastic Beanstalk CLI, used to deploy an existing version label.
       - name: Install EB CLI
         run: pip install awsebcli
 
       # Work out the target version (input, or the one before the current one).
       - name: Choose version
         id: choose
+        # The input goes through an env var, never straight into the script text,
+        # so a crafted label cannot inject shell commands.
+        env:
+          REQUESTED: ${{ inputs.version_label }}
         run: |
           source scripts/common.sh
           require_aws
           before=$(current_version)
-          target="${{ inputs.version_label }}"
+          target="$REQUESTED"
           [[ -n "$target" ]] || target=$(previous_version)
           [[ -n "$target" ]] || { echo "::error::No previous version found"; exit 1; }
+          # Refuse a pointless 10-minute redeploy of what is already live.
+          [[ "$target" != "$before" ]] || { echo "::error::$target is already deployed"; exit 1; }
+          # Only allow labels that really exist.
+          aws elasticbeanstalk describe-application-versions --application-name stayeasy \
+            --version-labels "$target" --query 'length(ApplicationVersions)' --output text | grep -qx 1 \
+            || { echo "::error::Version label not found"; exit 1; }
           echo "before=$before" >> "$GITHUB_OUTPUT"
           echo "target=$target" >> "$GITHUB_OUTPUT"
           echo "url=$(env_url)" >> "$GITHUB_OUTPUT"
@@ -70,17 +84,22 @@ jobs:
       # Same Immutable policy as a normal deploy, so the rollback is zero-downtime too.
       - name: Deploy chosen version
         id: deploy
-        run: eb deploy "$EB_ENV" --version "${{ steps.choose.outputs.target }}" --timeout 30
+        env:
+          TARGET: ${{ steps.choose.outputs.target }}
+        run: eb deploy "$EB_ENV" --version "$TARGET" --timeout 30
 
+      # Wait until EB reports the environment healthy again.
       - name: Wait for Green
         run: |
           source scripts/common.sh
           wait_for_green 1200
 
+      # Same live checks as after a normal deploy.
       - name: Smoke test
         id: smoke
         run: bash scripts/smoke-test.sh "${{ steps.choose.outputs.url }}" 120
 
+      # Before/after table for the run page, written even if a step failed.
       - name: Rollback summary
         if: always()
         run: |

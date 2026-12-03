@@ -15,6 +15,10 @@
 #
 # Lab constraints honoured: us-east-1, LabRole / LabInstanceProfile / vockey,
 # one environment, t3.small, max 2 instances.
+#
+# Note: `eb init` is not needed. Its result (application name, region us-east-1,
+# platform, key pair, no CodeCommit) is committed in .elasticbeanstalk/config.yml,
+# and the application itself is created idempotently with the AWS CLI below.
 
 set -euo pipefail
 source "$(dirname "$0")/common.sh"

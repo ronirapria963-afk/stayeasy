@@ -34,7 +34,7 @@ function Write-LogLine([string]$line) {
 $total = 0; $failures = 0
 $versions = @{}
 $end = (Get-Date).AddSeconds($Seconds)
-Write-LogLine "# Zero-downtime check against $Url for ${Seconds}s (interval 0.5s), started $((Get-Date).ToUniversalTime().ToString('s'))Z"
+Write-LogLine "# Zero-downtime check against $Url for ${Seconds}s (target interval 0.5s), started $((Get-Date).ToUniversalTime().ToString('s'))Z"
 Write-LogLine "# time_utc status_api latency_s version"
 
 while ((Get-Date) -lt $end) {
@@ -43,6 +43,7 @@ while ((Get-Date) -lt $end) {
         # -UseBasicParsing: no IE engine needed; non-2xx responses throw and are caught below.
         $status = (Invoke-WebRequest -Uri "$Url/api/rooms/" -UseBasicParsing -TimeoutSec 5).StatusCode
     } catch {
+        # Non-2xx: keep the HTTP status. No response at all (DNS/network): status 0, like curl's 000.
         $status = if ($_.Exception.Response) { [int]$_.Exception.Response.StatusCode } else { 0 }
     }
     $latency = [math]::Round($sw.Elapsed.TotalSeconds, 3)
@@ -55,7 +56,9 @@ while ((Get-Date) -lt $end) {
     $marker = ""
     if ($status -ne 200) { $failures++; $marker = " FAIL" }
     Write-LogLine ("{0} {1} {2} {3}{4}" -f (Get-Date).ToUniversalTime().ToString("HH:mm:ss.fff"), $status, $latency, $version, $marker)
-    Start-Sleep -Milliseconds 500
+    # Sleep only for what is left of the 0.5 s tick, so a tick starts every 0.5 s when requests are fast.
+    $remaining = 500 - [int]$sw.Elapsed.TotalMilliseconds
+    if ($remaining -gt 0) { Start-Sleep -Milliseconds $remaining }
 }
 
 Write-LogLine "# ---- SUMMARY ----"

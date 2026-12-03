@@ -8,7 +8,7 @@
 | Frontend nginx config test | success |
 | Unit tests (rooms-service) | failure |
 | Unit tests (bookings-service) | success |
-| Docker build (${{ matrix.service }}) | skipped |
+| Docker build (matrix: rooms-service, bookings-service, frontend) | skipped (GitHub shows skipped matrix jobs under their unexpanded name) |
 | Integration tests (Docker Compose) | skipped |
 | Deploy to Elastic Beanstalk | skipped |
 

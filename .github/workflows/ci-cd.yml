@@ -79,8 +79,11 @@ jobs:
           python - <<'EOF' >> "$GITHUB_STEP_SUMMARY"
           import os, xml.etree.ElementTree as ET
           service = os.environ["SERVICE"]
+          # The XML files are missing when pytest could not even start (e.g. an import
+          # error); the summary must still render, so treat that as "0 tests".
           try:
               suite = ET.parse("junit.xml").getroot()
+              # pytest writes <testsuites><testsuite .../></testsuites>; use the inner element.
               suite = suite if suite.tag == "testsuite" else suite[0]
               tests, fail, err, skip = (int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped"))
               secs = float(suite.get("time", 0))
@@ -114,6 +117,7 @@ jobs:
     name: Frontend nginx config test
     runs-on: ubuntu-latest
     steps:
+      # Get the code.
       - uses: actions/checkout@v4
 
       # Build the real frontend image, then let nginx validate its rendered config.
@@ -132,6 +136,7 @@ jobs:
       matrix:
         service: [rooms-service, bookings-service, frontend]
     steps:
+      # Get the code (each job runs on a fresh runner).
       - uses: actions/checkout@v4
 
       # Tag with the short commit SHA so an image can always be traced to its code.
@@ -148,14 +153,17 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
+      # Get the code.
       - uses: actions/checkout@v4
 
+      # Python for the test runner (the services themselves run in containers).
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
           cache-dependency-path: tests/integration/requirements.txt
 
+      # pytest, requests and boto3 (boto3 creates the tables in moto).
       - name: Install test dependencies
         run: pip install -r tests/integration/requirements.txt
 
@@ -177,6 +185,7 @@ jobs:
         if: always()
         run: docker compose -f docker-compose.test.yml down -v
 
+      # Keep the integration JUnit XML as downloadable evidence.
       - name: Upload integration report
         if: always()
         uses: actions/upload-artifact@v4
@@ -196,6 +205,7 @@ jobs:
       name: production
       url: ${{ steps.info.outputs.url }}
     steps:
+      # Get the code: the bundle is built from this checkout (.ebignore decides what goes in).
       - uses: actions/checkout@v4
 
       # Temporary lab credentials (key + secret + session token) from repository secrets.
@@ -209,10 +219,12 @@ jobs:
           aws-region: ${{ env.AWS_REGION }}
           mask-aws-account-id: true
 
+      # Python for the EB CLI.
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
 
+      # Elastic Beanstalk CLI: uploads the bundle and runs the deployment.
       - name: Install EB CLI
         run: pip install awsebcli
 
@@ -259,6 +271,10 @@ jobs:
         run: |
           source scripts/common.sh
           echo "Smoke test failed. Rolling back to ${{ steps.info.outputs.prev }}"
+          # Mark the failed release so a later "roll back to previous" never picks it.
+          aws elasticbeanstalk update-application-version --application-name stayeasy \
+            --version-label "${{ steps.info.outputs.label }}" \
+            --description "ROLLED-BACK: failed smoke test in run ${{ github.run_number }}" > /dev/null || true
           eb deploy "$EB_ENV" --version "${{ steps.info.outputs.prev }}" --timeout 30
           wait_for_green 1200
           bash scripts/smoke-test.sh "${{ steps.info.outputs.url }}" 120
@@ -268,6 +284,9 @@ jobs:
       - name: Deployment summary
         if: always()
         run: |
+          # Ask EB what is live now (correct even when eb deploy itself was rejected).
+          source scripts/common.sh
+          live=$(current_version 2>/dev/null || echo unknown)
           {
             echo "### Deployment"
             echo ""
@@ -280,7 +299,7 @@ jobs:
             echo "| eb deploy | ${{ steps.deploy.outcome }} |"
             echo "| Smoke test | ${{ steps.smoke.outputs.result || 'not run' }} |"
             echo "| Rollback | ${{ steps.rollback.outcome }} |"
-            echo "| Version now live | \`${{ steps.rollback.outputs.now || steps.info.outputs.label }}\` |"
+            echo "| Version now live | \`$live\` |"
           } >> "$GITHUB_STEP_SUMMARY"
 
       # Make the run red when a rollback happened, with a clear explanation.
