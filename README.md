@@ -312,8 +312,9 @@ Approximate us-east-1 on-demand prices. The lab budget is $50, and its display l
 | 1 × t3.small EC2 (2 during an Immutable deploy, ~10 min) | ≈ $0.021/hour |
 | Application Load Balancer | ≈ $0.0225/hour + small LCU charge |
 | EBS 8 GB gp3 per instance | ≈ $0.001/hour |
+| Public IPv4 addresses (2 on the ALB + 1 on the instance) | ≈ $0.015/hour |
 | DynamoDB on-demand, CloudWatch alarms/dashboard, SNS email, S3 versions | cents per month at demo volume |
-| **Total while running** | **≈ $0.045/hour ≈ $1.10/day** |
+| **Total while running** | **≈ $0.06/hour ≈ $1.45/day** |
 
 Instances stop when the lab session ends, but the ALB keeps billing. Terminate the environment with
 `scripts/teardown-aws.sh` when it is no longer needed.

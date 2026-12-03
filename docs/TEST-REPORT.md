@@ -60,6 +60,8 @@ room (201) and `DELETE` it (204). Passed after every successful deploy (runs 469
 | 46983794271 | push to `main` | ✅ deploy `gh-3-c3899dd` | https://github.com/ronirapria963-afk/stayeasy/actions/runs/46983794271 |
 | 46983840855 | PR #2 (failing test) | ❌ unit tests failed → build, integration, deploy **skipped** | https://github.com/ronirapria963-afk/stayeasy/actions/runs/46983840855 |
 | 47036272920 | push to `main` | ✅ deploy `gh-5-b2fc198` (zero-downtime measurement) | https://github.com/ronirapria963-afk/stayeasy/actions/runs/47036272920 |
+| 47046648339 | Rollback workflow (manual) | ✅ `gh-5-b2fc198` → `gh-3-c3899dd`, Green, smoke test PASS | https://github.com/ronirapria963-afk/stayeasy/actions/runs/47046648339 |
+| 47043960703 | manual, `simulate_smoke_failure=true` | ❌ on purpose: `gh-7-1c74b5a` deployed, smoke test forced to fail, **auto-rolled back** to `gh-5-b2fc198` | https://github.com/ronirapria963-afk/stayeasy/actions/runs/47043960703 |
 
 Job durations, run 47036272920 (typical):
 
@@ -100,11 +102,45 @@ An earlier attempt was discarded: the laptop went to sleep during it, so it was 
 
 ## 7. Failed deploy rejected (requirement 6a)
 
-_Pending: filled in from `evidence/failed-deploy-summary-*.md` when the demo finishes._
+Evidence: [`evidence/failed-deploy-summary-20261203T045814Z.md`](evidence/failed-deploy-summary-20261203T045814Z.md),
+[`evidence/failed-deploy-events-20261203T045814Z.log`](evidence/failed-deploy-events-20261203T045814Z.log),
+[`evidence/failed-deploy-alb-metrics.md`](evidence/failed-deploy-alb-metrics.md),
+[`evidence/zero-downtime-during-failed-deploy-20261203T045814Z.log`](evidence/zero-downtime-during-failed-deploy-20261203T045814Z.log).
+
+`scripts/demo-failed-deploy.sh` built a bundle with `BREAK_HEALTH=true` (so `/health` returns 500) and deployed it straight
+to EB (never through `main`).
+
+| Check | Result |
+|---|---|
+| New instance launched by the Immutable policy | yes, in a temporary Auto Scaling group (04:58:49) |
+| New instance health | failed the ALB health check from 05:02:35 |
+| Release rejected by EB | **yes**, 05:32:22 "did not pass health check … Failed to deploy application" (after the 1800 s deploy timeout) |
+| Temporary instance terminated | yes (05:32:29) |
+| Version before / after | `gh-5-b2fc198` / `gh-5-b2fc198` |
+| `eb deploy` exit code | 4 (failure, as intended) |
+| Smoke test afterwards | PASS |
+| Requests answered during the attempt | 513, all by the old version `gh-5-b2fc198` |
+| Server-side errors (ALB metrics) | **0** ELB 5xx, 0 target 5xx, 0 connection errors |
+| Client-side `000` (no response) | 6, in a 4-second window at 05:01:11; laptop network, not the app (see the ALB metrics) |
+
+Lesson: EB needs the full deploy timeout (30 min here) before it rejects an unhealthy Immutable deploy. A shorter
+`aws:elasticbeanstalk:command Timeout` (for example 900 s) would detect a bad release faster, at the cost of less time for a
+slow but healthy build.
 
 ## 8. Automatic rollback in the pipeline (requirement 6b)
 
-_Pending._
+Evidence: [`evidence/auto-rollback-run.md`](evidence/auto-rollback-run.md). Run 47043960703 (CI/CD #7) was started with
+`gh workflow run ci-cd.yml -f simulate_smoke_failure=true`.
+
+| Check | Result |
+|---|---|
+| Stages 1–3 (unit, nginx, build, integration) | all passed (05:37:46 – 05:39:24) |
+| New release `gh-7-1c74b5a` deployed (Immutable) | success, 05:39:47 – 05:49:09 |
+| Smoke test | **forced FAIL** |
+| Automatic redeploy of the previous version `gh-5-b2fc198` | success, 05:49:09 – 05:58:38 (≈ 9.5 min), real smoke test PASS afterwards |
+| Failed release marked | `gh-7-1c74b5a` description "ROLLED-BACK: failed smoke test in run 7", so it is never picked as "previous" |
+| Run result | **failed on purpose**: "Release gh-7-1c74b5a failed its smoke test and was rolled back to gh-5-b2fc198 (rollback step: success)." |
+| Live version afterwards | `gh-5-b2fc198` (AWS CLI and `/version.json`) |
 
 ## 9. Failing test blocks the deploy
 
@@ -114,11 +150,33 @@ build, integration tests and deploy were **skipped**. The PR was closed without 
 
 ## 10. Alarm and email (requirement 5)
 
-_Pending._
+Evidence: [`evidence/alarm-sns-email.md`](evidence/alarm-sns-email.md).
+
+| Time (UTC) | Event |
+|---|---|
+| 05:28:27 | `stayeasy-target-5xx` forced OK → **ALARM** (`aws cloudwatch set-alarm-state`) |
+| 05:28:27 | Action "Successfully executed … stayeasy-alerts": SNS published the ALARM notification |
+| 05:29:44 | Reset ALARM → **OK**; SNS published the OK notification |
+
+The SNS topic has 1 confirmed email subscription, so both notifications were delivered by email (screenshot E13).
+`stayeasy-unhealthy-hosts` uses the same SNS topic. JSON container logs stream to CloudWatch Logs
+(`.../eb-docker/containers/eb-current-app/stdouterr.log`), and the `stayeasy` dashboard shows requests, 5xx,
+latency and host health.
 
 ## 11. Manual rollback (requirement 6c)
 
-_Pending._
+Evidence: [`evidence/manual-rollback-run.md`](evidence/manual-rollback-run.md). The `rollback.yml` workflow was started with an
+empty `version_label` (= "previous good version"). Run 47046648339:
+
+| Check | Result |
+|---|---|
+| Version chosen | `gh-3-c3899dd`. It skipped `gh-7` (marked ROLLED-BACK) and the `broken-*` demo bundle |
+| Redeploy (Immutable) | success, 06:00:06 – 06:09:44 (≈ 9 min 40 s) |
+| Health afterwards | Green |
+| Smoke test | PASS |
+| Live version (`/version.json`) | `gh-3-c3899dd` |
+
+The same can be done locally with `bash scripts/rollback.sh [label]`.
 
 ## 12. Live CRUD check
 

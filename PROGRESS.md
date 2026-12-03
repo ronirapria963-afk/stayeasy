@@ -21,7 +21,7 @@ Tick each item as it is finished and verified. Resume from the first unticked it
 ## Phase 2: AWS deploy (M2, M5)
 - [x] 2.1 AWS credentials valid (`aws sts get-caller-identity`)
 - [x] 2.2 `setup-aws.sh` run: tables, EB environment Green, monitoring, seed data
-- [ ] 2.3 SNS subscription confirmed (M5)
+- [x] 2.3 SNS subscription confirmed (M5)
 - [x] 2.4 Live CRUD verified via API (docs/evidence/live-crud-check.log); data visible in DynamoDB. Visual UI check pending (Chrome extension not connected)
 
 ## Phase 3: Pipeline
@@ -31,17 +31,17 @@ Tick each item as it is finished and verified. Resume from the first unticked it
 
 ## Phase 4: Evidence
 - [x] 4a Zero-downtime deploy: 464 requests, 0 failed, gh-3 -> gh-5 (docs/evidence/zero-downtime-deploy.log, run 47036272920)
-- [ ] 4b Failed deploy rejected by Immutable policy
-- [ ] 4c Auto-rollback on smoke failure
+- [x] 4b Broken release rejected by EB Immutable policy, old version kept serving (docs/evidence/failed-deploy-summary-*.md)
+- [x] 4c Auto-rollback on smoke failure: CI/CD #7, gh-7 rolled back to gh-5 (docs/evidence/auto-rollback-run.md)
 - [x] 4d Failing test blocks deploy on PR #2 (docs/evidence/failing-test-blocks-deploy.md)
-- [ ] 4e Alarm + SNS email
-- [ ] 4f Manual rollback workflow
+- [x] 4e Alarm stayeasy-target-5xx -> ALARM -> SNS email -> OK (docs/evidence/alarm-sns-email.md; email screenshot E13 by student)
+- [x] 4f Manual rollback workflow: run 47046648339, gh-5 → gh-3, Green, smoke PASS (docs/evidence/manual-rollback-run.md)
 
 ## Phase 5: Documentation
-- [ ] 5.1 README.md
-- [ ] 5.2 docs/TEST-REPORT.md
-- [ ] 5.3 docs/EVIDENCE-CHECKLIST.md
-- [ ] 5.4 docs/REPORT-FACTS.md
+- [x] 5.1 README.md
+- [x] 5.2 docs/TEST-REPORT.md
+- [x] 5.3 docs/EVIDENCE-CHECKLIST.md
+- [x] 5.4 docs/REPORT-FACTS.md
 
 ## Phase 6: Budget check and handover (M7)
 - [ ] 6.1 Running resources listed with costs

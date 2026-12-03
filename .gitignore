@@ -27,3 +27,6 @@ credentials
 Thumbs.db
 .vscode/
 .idea/
+
+# Local Claude Code settings (never committed)
+.claude/

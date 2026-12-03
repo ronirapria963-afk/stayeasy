@@ -48,6 +48,9 @@ architecture, evidence and reflection sections. Account IDs, names and emails ar
 | CI stages 1–3 (tests, builds, integration) | ≈ 2 min |
 | Immutable deploy job (incl. smoke test) | 9 min 0 s and 9 min 54 s in two runs |
 | Whole pipeline, push → deployed | ≈ 11–12 min (11 min 0 s and 11 min 44 s) |
+| Automatic rollback after a failed smoke test (redeploy previous version) | ≈ 9 min 30 s (05:49:09 → 05:58:38) |
+| Manual rollback workflow (whole run) | ≈ 10 min (05:59:47 → 06:09:47) |
+| Rejection of a broken Immutable deploy | ≈ 34 min (only after the 1800 s command timeout) |
 | Old and new versions served side by side during a deploy | ≈ 4 min 20 s (04:38:45 → 04:43:05) |
 
 ## Problems hit and how they were fixed (useful for the reflection)
