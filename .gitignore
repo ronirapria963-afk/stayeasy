@@ -30,3 +30,7 @@ Thumbs.db
 
 # Local Claude Code settings (never committed)
 .claude/
+
+# Local working notes for the build agent: kept on the laptop, not in the repo.
+CLAUDE.md
+PROGRESS.md

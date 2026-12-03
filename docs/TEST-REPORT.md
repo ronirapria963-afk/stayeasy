@@ -60,6 +60,7 @@ room (201) and `DELETE` it (204). Passed after every successful deploy (runs 469
 | 46983794271 | push to `main` | ✅ deploy `gh-3-c3899dd` | https://github.com/ronirapria963-afk/stayeasy/actions/runs/46983794271 |
 | 46983840855 | PR #2 (failing test) | ❌ unit tests failed → build, integration, deploy **skipped** | https://github.com/ronirapria963-afk/stayeasy/actions/runs/46983840855 |
 | 47036272920 | push to `main` | ✅ deploy `gh-5-b2fc198` (zero-downtime measurement) | https://github.com/ronirapria963-afk/stayeasy/actions/runs/47036272920 |
+| 47048080080 | push to `main` (final docs) | ✅ all stages green, deploy `gh-8-fd5eb6a` (latest code restored after the rollback demos), 10 min 46 s | https://github.com/ronirapria963-afk/stayeasy/actions/runs/47048080080 |
 | 47046648339 | Rollback workflow (manual) | ✅ `gh-5-b2fc198` → `gh-3-c3899dd`, Green, smoke test PASS | https://github.com/ronirapria963-afk/stayeasy/actions/runs/47046648339 |
 | 47043960703 | manual, `simulate_smoke_failure=true` | ❌ on purpose: `gh-7-1c74b5a` deployed, smoke test forced to fail, **auto-rolled back** to `gh-5-b2fc198` | https://github.com/ronirapria963-afk/stayeasy/actions/runs/47043960703 |
 
