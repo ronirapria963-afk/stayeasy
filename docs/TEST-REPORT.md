@@ -1,0 +1,123 @@
+# StayEasy test report
+
+All numbers below come from real runs: local pytest, GitHub Actions run logs, and the evidence logs in
+[`docs/evidence/`](evidence/). Times are UTC. The AWS account ID is redacted everywhere.
+
+## 1. Unit tests
+
+| Service | Tests | Passed | Failed | Line coverage | Gate |
+|---|---|---|---|---|---|
+| rooms-service | 39 | 39 | 0 | **100%** (160/160 statements) | ≥ 80% ✅ |
+| bookings-service | 45 | 45 | 0 | **100%** (195/195 statements) | ≥ 80% ✅ |
+| **Total** | **84** | **84** | **0** | | |
+
+Tools: pytest 9.2.0, pytest-cov 7.1.0, moto 5.2.6 (`mock_aws`, no real AWS calls). The same results came from
+the local venv (Python 3.12.10, Windows) and from every CI run (Ubuntu). Each CI run uploads JUnit and
+coverage XML as artifacts (`test-reports-rooms-service`, `test-reports-bookings-service`).
+
+What the tests cover: full CRUD for both APIs, every validation rule (400), not-found (404), double-booking
+(409), rooms-service down or erroring (503), DynamoDB errors (503 without leaking details), scan pagination,
+the deep health check (DynamoDB down, rooms-service down/unhealthy, `BREAK_HEALTH`), and the JSON log format.
+
+## 2. Frontend config test
+
+`nginx -t` inside the real `frontend` image, with the template rendered by the image entrypoint: **passes** in
+every run.
+
+## 3. Integration tests (Docker Compose + moto server)
+
+8 tests in `tests/integration/test_stack.py`, run through nginx on the CI runner against `docker-compose.test.yml`
+(frontend, rooms-service, bookings-service, `motoserver/moto:5.2.6`):
+
+| Test | Checks |
+|---|---|
+| `test_ui_is_served` | nginx serves the UI |
+| `test_version_endpoint_reports_app_version` | `APP_VERSION` reaches the UI through the nginx template |
+| `test_health_covers_whole_chain` | `/health` → bookings `/health/deep` → DynamoDB (moto) + rooms-service |
+| `test_room_crud` | create, list, update, delete, then 404 |
+| `test_room_validation_through_nginx` | 400 with a JSON error passes through the proxy |
+| `test_booking_crud_uses_rooms_service` | create/read/update/delete booking; real HTTP call to rooms-service; overlap → 409 |
+| `test_booking_for_missing_room_is_rejected` | booking for a non-existent room → 400 |
+| `test_unknown_api_path_returns_json_404` | 404s are JSON |
+
+Result: **8/8 passed** in every run. The stack is always torn down (`down -v`, `if: always()`).
+
+## 4. Smoke test (live, after each deploy)
+
+`scripts/smoke-test.sh`: `/health` 200 (retried for up to 2 minutes), `GET /api/rooms/` 200, then `POST` a
+room (201) and `DELETE` it (204). Passed after every successful deploy (runs 46975457011 and 47036272920).
+
+## 5. Pipeline runs and durations
+
+| Run | Trigger | Result | Link |
+|---|---|---|---|
+| 46965139194 | PR #1 (pipeline added) | ✅ stages 1–3 green, deploy skipped (PRs never deploy) | https://github.com/ronirapria963-afk/stayeasy/actions/runs/46965139194 |
+| 46975457011 | push to `main` | ✅ first full run incl. deploy `gh-2-590c2fd` | https://github.com/ronirapria963-afk/stayeasy/actions/runs/46975457011 |
+| 46983794271 | push to `main` | ✅ deploy `gh-3-c3899dd` | https://github.com/ronirapria963-afk/stayeasy/actions/runs/46983794271 |
+| 46983840855 | PR #2 (failing test) | ❌ unit tests failed → build, integration, deploy **skipped** | https://github.com/ronirapria963-afk/stayeasy/actions/runs/46983840855 |
+| 47036272920 | push to `main` | ✅ deploy `gh-5-b2fc198` (zero-downtime measurement) | https://github.com/ronirapria963-afk/stayeasy/actions/runs/47036272920 |
+
+Job durations, run 47036272920 (typical):
+
+| Job | Duration |
+|---|---|
+| Unit tests (rooms-service / bookings-service), in parallel | 22 s / 23 s |
+| Frontend nginx config test (parallel with unit tests) | 11 s |
+| Docker build ×3, in parallel | 12–20 s |
+| Integration tests (Docker Compose) | 51 s |
+| Deploy (eb deploy Immutable + smoke test) | 9 min 54 s |
+| **Whole run (push → deploy finished)** | **≈ 11 min 40 s** |
+
+Run 46975457011: tests and builds took 2 min 0 s, deploy 9 min 0 s, whole run ≈ 11 min.
+
+The brief targets < 10 minutes. The test and build stages take about 2 minutes. The Immutable deploy alone takes
+8–10 minutes (a new instance launches, the images build on it, it passes health checks, and the old instance
+drains). That is the price of zero-downtime, self-rejecting deploys.
+
+## 6. Zero downtime during a deploy (requirement 4)
+
+Evidence: [`evidence/zero-downtime-deploy.log`](evidence/zero-downtime-deploy.log), measured during run 47036272920.
+
+| Metric | Value |
+|---|---|
+| Requests (GET `/api/rooms/` full chain + `/version.json`) | **464** |
+| Failed requests | **0** |
+| Answered by old version `gh-3-c3899dd` | 204 |
+| Answered by new version `gh-5-b2fc198` | 260 |
+| Overlap (ALB served both versions) | 04:38:45 – 04:43:05 |
+| Largest gap between requests while measuring | < 5 s (no interruptions 04:34:32 – 04:48:22) |
+
+The script waits 0.5 s between ticks, and each tick makes two HTTP calls of about 0.45 s, so the real
+cadence was one tick every ~1.7 s. The summary line says "finished 04:57:13" because the measuring process
+was paused after its last request at 04:48:22, two minutes after the deploy had completed (04:46:19).
+Every request during the deploy succeeded.
+
+An earlier attempt was discarded: the laptop went to sleep during it, so it was not a valid measurement.
+
+## 7. Failed deploy rejected (requirement 6a)
+
+_Pending: filled in from `evidence/failed-deploy-summary-*.md` when the demo finishes._
+
+## 8. Automatic rollback in the pipeline (requirement 6b)
+
+_Pending._
+
+## 9. Failing test blocks the deploy
+
+Evidence: [`evidence/failing-test-blocks-deploy.md`](evidence/failing-test-blocks-deploy.md). PR #2 broke one
+assertion in `test_rooms.py`. Run 46983840855 ended with `1 failed, 38 passed` in rooms-service. Docker
+build, integration tests and deploy were **skipped**. The PR was closed without merging.
+
+## 10. Alarm and email (requirement 5)
+
+_Pending._
+
+## 11. Manual rollback (requirement 6c)
+
+_Pending._
+
+## 12. Live CRUD check
+
+Evidence: [`evidence/live-crud-check.log`](evidence/live-crud-check.log). Against the live URL: room created,
+edited and deleted; booking created, listed and cancelled; overlap → 409; missing room → 400. Each change was
+confirmed in DynamoDB with `aws dynamodb get-item`.
