@@ -96,6 +96,18 @@ wait_for_green() {
       last="$status $health"
     fi
     [[ "$status" == "Ready" && "$health" == "Green" ]] && return 0
+    # Learner Lab quirk: after a lab session expires, EB's health monitor can keep
+    # reporting "Access denied ... LabRole" (Yellow) although the app is healthy.
+    # Accept Yellow only when that is the ONLY cause and the app's /health is 200.
+    if [[ "$status" == "Ready" && "$health" == "Yellow" ]]; then
+      local other_causes
+      other_causes=$(aws elasticbeanstalk describe-environment-health --environment-name "$ENV_NAME" \
+        --attribute-names Causes --query 'Causes' --output text | tr '\t' '\n' | grep -v '^Access denied while accessing' | grep -c . || true)
+      if [[ "$other_causes" == "0" ]] && curl -sf --max-time 10 -o /dev/null "$(env_url)/health"; then
+        log "Accepting Yellow: only cause is the Learner Lab 'Access denied ... LabRole' monitor warning; /health is 200"
+        return 0
+      fi
+    fi
     if (( $(date +%s) - start > timeout )); then
       log "Timed out after ${timeout}s waiting for Ready/Green"
       return 1

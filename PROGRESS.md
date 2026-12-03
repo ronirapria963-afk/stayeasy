@@ -33,7 +33,7 @@ Tick each item as it is finished and verified. Resume from the first unticked it
 - [ ] 4a Zero-downtime deploy (0 failed requests)
 - [ ] 4b Failed deploy rejected by Immutable policy
 - [ ] 4c Auto-rollback on smoke failure
-- [ ] 4d Failing test blocks deploy on PR
+- [x] 4d Failing test blocks deploy on PR #2 (docs/evidence/failing-test-blocks-deploy.md)
 - [ ] 4e Alarm + SNS email
 - [ ] 4f Manual rollback workflow
 
